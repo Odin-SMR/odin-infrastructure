@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Serve Odin Level 1 statistics from an immutable S3 summary.
+Parameters:
+  ListenerArn: {Type: String}
+  CodeBucket: {Type: String}
+  CodeKey: {Type: String}
+  DataBucket: {Type: String}
+  Release: {Type: String, AllowedPattern: '[a-zA-Z0-9._-]+'}
+  ManifestSha256: {Type: String, AllowedPattern: '[0-9a-f]{64}'}
+  ServePublic: {Type: String, AllowedValues: ['yes', 'no'], Default: 'no'}
+Conditions:
+  Active: !Equals [!Ref ServePublic, 'yes']
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/odin-public-l1-statistics
+      RetentionInDays: 14
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReadSnapshot
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${DataBucket}/level1-data/${Release}/*'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogGroup.Arn
+  Reader:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: odin-public-l1-statistics
+      Role: !GetAtt Role.Arn
+      Runtime: python3.13
+      Handler: public_l1_statistics.handler
+      Architectures: [arm64]
+      MemorySize: 192
+      Timeout: 15
+      Environment:
+        Variables:
+          ACCOUNT: !Ref AWS::AccountId
+          BUCKET: !Ref DataBucket
+          RELEASE: !Ref Release
+          PREFIX: !Sub 'level1-data/${Release}'
+          MANIFEST_SHA256: !Ref ManifestSha256
+      Code: {S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey}
+  Permission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Reader
+      Action: lambda:InvokeFunction
+      Principal: elasticloadbalancing.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/odin-public-l1-statistics/*'
+  Target:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    DependsOn: Permission
+    Properties:
+      Name: odin-public-l1-statistics
+      TargetType: lambda
+      TargetGroupAttributes:
+        - Key: lambda.multi_value_headers.enabled
+          Value: 'true'
+      Targets: [{Id: !GetAtt Reader.Arn}]
+  Route:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: Active
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 105
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: ['/rest_api/v?/statistics/freqmode', '/rest_api/v?/statistics/freqmode/*']
+      Actions: [{Type: forward, TargetGroupArn: !Ref Target}]

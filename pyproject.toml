@@ -3,3 +3,8 @@ line-length = 88
 
 [tool.mypy]
 exclude = "^cdk.out"
+
+[[tool.mypy.overrides]]
+# AWS supplies the untyped SDK in the Lambda and installer runtimes.
+module = ["boto3", "botocore.*"]
+ignore_missing_imports = true

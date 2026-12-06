@@ -20,6 +20,12 @@ black==25.1.0
     # via
     #   -r ./requirements-dev.in
     #   -r requirements-dev.in
+boto3==1.44.19
+    # via -r requirements-dev.in
+botocore==1.44.19
+    # via
+    #   boto3
+    #   s3transfer
 cachetools==6.0.0
     # via tox
 cattrs==24.1.3
@@ -46,6 +52,10 @@ importlib-resources==6.5.2
     # via jsii
 iniconfig==2.1.0
     # via pytest
+jmespath==1.1.0
+    # via
+    #   boto3
+    #   botocore
 jsii==1.112.0
     # via
     #   aws-cdk-asset-awscli-v1
@@ -97,7 +107,11 @@ pytest==8.4.0
     #   -r ./requirements-dev.in
     #   -r requirements-dev.in
 python-dateutil==2.9.0.post0
-    # via jsii
+    # via
+    #   botocore
+    #   jsii
+s3transfer==0.19.3
+    # via boto3
 six==1.17.0
     # via python-dateutil
 tomli==2.2.1
@@ -127,5 +141,7 @@ typing-extensions==4.14.0
     #   jsii
     #   mypy
     #   tox
+urllib3==2.8.0
+    # via botocore
 virtualenv==20.31.2
     # via tox
