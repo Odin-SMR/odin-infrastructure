@@ -1,0 +1,86 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Isolated public S3 reader on the existing Odin API host.
+Parameters:
+  ListenerArn: {Type: String}
+  ApiHost: {Type: AWS::EC2::Instance::Id}
+  ApiGroup: {Type: AWS::EC2::SecurityGroup::Id}
+  BalancerGroup: {Type: AWS::EC2::SecurityGroup::Id}
+  Vpc: {Type: AWS::EC2::VPC::Id}
+  ApiRole: {Type: String}
+  ArchiveBucket: {Type: String}
+  CatalogPrefix: {Type: String, AllowedPattern: 'public-serving/[a-zA-Z0-9._-]+'}
+  SummaryRelease: {Type: String, AllowedPattern: '[a-zA-Z0-9._-]+'}
+  ServePublic: {Type: String, AllowedValues: ['yes', 'no'], Default: 'no'}
+Conditions:
+  Active: !Equals [!Ref ServePublic, 'yes']
+Resources:
+  ReadPublicObjects:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: ReadPublicOdinLevel1
+      Roles: [!Ref ApiRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:s3:::${ArchiveBucket}/${CatalogPrefix}/*'
+              - !Sub 'arn:${AWS::Partition}:s3:::odin-smr-ui/level1-data/${SummaryRelease}/*'
+              - arn:aws:s3:::odin-vds-data/*
+              - arn:aws:s3:::odin-osiris/Level2/Daily/*
+              - arn:aws:s3:::odin-smr/SMRhdf/*
+              - arn:aws:s3:::odin-zpt/*
+              - arn:aws:s3:::odin-apriori/*
+              - arn:aws:s3:::odin-era5/2015/01/ei_pl_2015-01-12-00.nc
+              - arn:aws:s3:::odin-solar/spacedata_observed.parquet
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource: arn:aws:s3:::odin-zpt
+  Ingress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ApiGroup
+      SourceSecurityGroupId: !Ref BalancerGroup
+      IpProtocol: tcp
+      FromPort: 8002
+      ToPort: 8002
+  Egress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref BalancerGroup
+      DestinationSecurityGroupId: !Ref ApiGroup
+      IpProtocol: tcp
+      FromPort: 8002
+      ToPort: 8002
+  Target:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: odin-public-l1-reader
+      TargetType: instance
+      Protocol: HTTP
+      Port: 8002
+      VpcId: !Ref Vpc
+      Targets: [{Id: !Ref ApiHost, Port: 8002}]
+      HealthCheckPath: /rest_api/health_check
+      HealthyThresholdCount: 2
+      HealthCheckIntervalSeconds: 30
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '15'
+  Route:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 125
+      Conditions:
+        - Field: path-pattern
+          Values: ['/rest_api/*']
+        - !If
+          - Active
+          - !Ref AWS::NoValue
+          - Field: http-header
+            HttpHeaderConfig:
+              HttpHeaderName: X-Odin-Reader-Preview
+              Values: ['export']
+      Actions: [{Type: forward, TargetGroupArn: !Ref Target}]
