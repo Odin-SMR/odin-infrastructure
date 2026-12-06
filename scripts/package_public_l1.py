@@ -11,7 +11,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PINS = ROOT / "releases/public-l1-2026-12-06.json"
+PINS = ROOT / "docs/releases/public-l1-2026-12-06.json"
 
 
 def verify(data, expected, name):

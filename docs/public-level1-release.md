@@ -13,7 +13,7 @@ Use this repository and the Odin API source at tag
 `53811e600373b6b048e2a0a75b736f04d45f7390`.
 The packager verifies the SHA-256 of every application input, the dependency
 lock and project file, the host installer and both output packages. It includes
-only the 60 API files listed in the [release record](../releases/public-l1-2026-12-06.json).
+only the 60 API files listed in the [release record](releases/public-l1-2026-12-06.json).
 Run from this repository on Linux.
 
 ```sh
